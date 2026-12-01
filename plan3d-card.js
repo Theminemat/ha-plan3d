@@ -1,11 +1,11 @@
 /*!
- * plan3d-card v0.1.0
+ * plan3d-card v0.2.0
  * A lively, cosy 3D floor plan card for Home Assistant.
- * Rooms are plain YAML data - no builder, no paid model packs.
+ * Rooms are plain YAML data - or draw them in the builder.
  * MIT License.
  */
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const THREE_VERSION = "0.161.0";
 const CDN = "https://cdn.jsdelivr.net/npm/three@" + THREE_VERSION;
 const TAG = "plan3d-card";
@@ -25,6 +25,9 @@ const DEFAULTS = {
   door_width: 0.9,
   show_labels: true,
   show_hint: true,
+  focus_zoom: true,
+  damping: 0.16,
+  camera: { azimuth: 0.72, polar: 0.75, zoom: 1 },
   aspect_ratio: "16 / 10",
   background: "linear-gradient(160deg, #fdf7ee 0%, #f3e8d8 55%, #e8dac4 100%)",
 };
@@ -120,6 +123,20 @@ canvas {
   white-space: nowrap;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+#focus {
+  position: absolute;
+  top: 46px;
+  left: 20px;
+  display: none;
+  font: 600 12px/1 -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #6b5b49;
+  background: rgba(255, 252, 246, 0.86);
+  border: 1px solid rgba(122, 100, 74, 0.14);
+  padding: 8px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+#focus:hover { background: #fffdf8; }
 #loading {
   position: absolute;
   inset: 0;
@@ -161,6 +178,14 @@ class Plan3DCard extends HTMLElement {
     this._roomMeshes = [];
     this._texCache = {};
     this._cam = { azimuth: 0.72, polar: 0.75, radius: 20 };
+    this._camGoal = { azimuth: 0.72, polar: 0.75, radius: 20 };
+    this._targetGoal = { x: 0, y: 0.3, z: 0 };
+    this._velocity = { azimuth: 0, polar: 0 };
+    this._focusRoom = null;
+    this._hoverBox = null;
+    this._lastTap = null;
+    this._lastTick = 0;
+    this._damping = 0.16;
     this._radiusMin = 4;
     this._radiusMax = 90;
     this._toastTimer = 0;
@@ -199,6 +224,7 @@ class Plan3DCard extends HTMLElement {
         entities: entities,
         color: raw.color || FLOOR_COLORS[index % FLOOR_COLORS.length],
         floor: FLOOR_KINDS.indexOf(raw.floor) >= 0 ? raw.floor : "wood",
+        _idx: index,
         _lit: false,
         _glow: 0,
         _mesh: null,
@@ -246,6 +272,7 @@ class Plan3DCard extends HTMLElement {
       this._titleEl.textContent = this._cfg.title || "";
       this._titleEl.style.display = this._cfg.title ? "block" : "none";
       this._hintEl.style.display = this._cfg.show_hint === false ? "none" : "block";
+      this._updateFocusPill();
       return;
     }
 
@@ -255,7 +282,8 @@ class Plan3DCard extends HTMLElement {
       '  <div id="stage">' +
       '    <canvas></canvas>' +
       '    <div id="title"></div>' +
-      '    <div id="hint">Tippen: Licht an/aus &middot; Ziehen: drehen &middot; Rad: zoomen</div>' +
+      '    <div id="hint">Tippen: Licht &middot; Doppeltipp: Raum &middot; Ziehen: drehen &middot; Rad: zoomen</div>' +
+      '    <button id="focus" title="Zurueck zur Gesamtansicht">&#8249; Ganzes Haus</button>' +
       '    <button id="reset" title="Ansicht zuruecksetzen">&#8962;</button>' +
       '    <div id="toast"></div>' +
       '    <div id="loading">3D-Karte wird gebaut ...</div>' +
@@ -268,6 +296,7 @@ class Plan3DCard extends HTMLElement {
     this._toastEl = this.shadowRoot.getElementById("toast");
     this._loadingEl = this.shadowRoot.getElementById("loading");
     this._resetBtn = this.shadowRoot.getElementById("reset");
+    this._focusEl = this.shadowRoot.getElementById("focus");
 
     this._stage.style.aspectRatio = this._cfg.aspect_ratio;
     this._stage.style.background = this._cfg.background;
@@ -287,7 +316,15 @@ class Plan3DCard extends HTMLElement {
     stage.addEventListener("pointercancel", (ev) => this._onUp(ev));
     stage.addEventListener("wheel", (ev) => this._onWheel(ev), { passive: false });
     stage.addEventListener("contextmenu", (ev) => ev.preventDefault());
+    stage.addEventListener("dblclick", (ev) => this._doubleTap(ev));
+    stage.addEventListener("pointermove", (ev) => {
+      if (this._pressed.size === 0) this._hover(ev);
+    });
+    stage.addEventListener("pointerleave", () => {
+      if (this._hoverBox) this._hoverBox.visible = false;
+    });
     this._resetBtn.addEventListener("click", () => this._resetView());
+    this._focusEl.addEventListener("click", () => this._resetView());
 
     if (typeof ResizeObserver !== "undefined") {
       this._ro = new ResizeObserver(() => this._resize());
@@ -345,6 +382,12 @@ class Plan3DCard extends HTMLElement {
 
     this._addLights(THREE, scene, bounds);
     this._addFloors(THREE, root);
+    this._hoverBox = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 0.2, 1)),
+      new THREE.LineBasicMaterial({ color: 0xb98247, transparent: true, opacity: 0.5 })
+    );
+    this._hoverBox.visible = false;
+    root.add(this._hoverBox);
     this._addWalls(THREE, root);
     this._addLabels(THREE, root);
     this._addModels(THREE, root);
@@ -733,16 +776,24 @@ class Plan3DCard extends HTMLElement {
   _setupCamera(THREE, bounds) {
     const span = Math.max(bounds.w, bounds.d, 6);
     const config = this._cfg.camera || {};
-    this._cam.azimuth = toNum(config.azimuth, 0.72);
-    this._cam.polar = clamp(toNum(config.polar, 0.72), 0.2, 1.25);
+    const azimuth = toNum(config.azimuth, DEFAULTS.camera.azimuth);
+    const polar = clamp(toNum(config.polar, DEFAULTS.camera.polar), 0.25, 1.2);
     const zoom = Math.max(0.2, toNum(config.zoom, 1));
-    this._cam.radius = (span * 1.3 + 1.6) / zoom;
-    this._radiusMin = span * 0.4;
-    this._radiusMax = span * 4.5;
-    this._defaultCam = { azimuth: this._cam.azimuth, polar: this._cam.polar, radius: this._cam.radius };
-    this._target = new THREE.Vector3(0, 0.25, 0);
+    const radius = (span * 1.25 + 1.6) / zoom;
+
+    this._cam = { azimuth: azimuth, polar: polar, radius: radius };
+    this._camGoal = { azimuth: azimuth, polar: polar, radius: radius };
+    this._defaultCam = { azimuth: azimuth, polar: polar, radius: radius };
+    this._radiusMin = span * 0.28;
+    this._radiusMax = span * 4.2;
+    this._damping = clamp(toNum(this._cfg.damping, DEFAULTS.damping), 0.03, 1);
+    this._velocity = { azimuth: 0, polar: 0 };
+    this._focusRoom = null;
+    this._target = new THREE.Vector3(0, 0.3, 0);
+    this._targetGoal = { x: 0, y: 0.3, z: 0 };
     this._camera = new THREE.PerspectiveCamera(38, 1, 0.1, 800);
     this._applyCamera();
+    this._updateFocusPill();
   }
 
   _applyCamera() {
@@ -758,12 +809,43 @@ class Plan3DCard extends HTMLElement {
     this._camera.lookAt(t);
   }
 
-  _resetView() {
+  _focusOn(room) {
+    if (!room || !this._camGoal) return;
+    const offset = this._root ? this._root.position : { x: 0, z: 0 };
+    this._targetGoal.x = room.x + room.w / 2 + offset.x;
+    this._targetGoal.z = room.z + room.d / 2 + offset.z;
+    this._targetGoal.y = 0.3;
+    this._camGoal.radius = clamp(Math.max(room.w, room.d) * 1.85 + 1.1, this._radiusMin, this._radiusMax);
+    this._camGoal.polar = clamp(this._camGoal.polar, 0.42, 1.05);
+    this._focusRoom = room;
+    this._updateFocusPill();
+  }
+
+  _resetView(instant) {
     if (!this._defaultCam) return;
-    this._cam.azimuth = this._defaultCam.azimuth;
-    this._cam.polar = this._defaultCam.polar;
-    this._cam.radius = this._defaultCam.radius;
-    this._applyCamera();
+    this._camGoal.azimuth = this._defaultCam.azimuth;
+    this._camGoal.polar = this._defaultCam.polar;
+    this._camGoal.radius = this._defaultCam.radius;
+    this._targetGoal.x = 0;
+    this._targetGoal.y = 0.3;
+    this._targetGoal.z = 0;
+    this._velocity.azimuth = 0;
+    this._velocity.polar = 0;
+    this._focusRoom = null;
+    this._updateFocusPill();
+    if (instant) {
+      this._cam.azimuth = this._camGoal.azimuth;
+      this._cam.polar = this._camGoal.polar;
+      this._cam.radius = this._camGoal.radius;
+      this._target.set(0, 0.3, 0);
+      this._applyCamera();
+    }
+  }
+
+  _updateFocusPill() {
+    if (!this._focusEl) return;
+    this._focusEl.style.display = this._focusRoom ? "block" : "none";
+    this._focusEl.textContent = "\u2039 Ganzes Haus";
   }
 
   _resize() {
@@ -786,11 +868,14 @@ class Plan3DCard extends HTMLElement {
       /* egal */
     }
     this._pressed.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    this._velocity.azimuth = 0;
+    this._velocity.polar = 0;
+    if (this._hoverBox) this._hoverBox.visible = false;
     if (this._pressed.size === 1) {
       this._drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: 0 };
     } else if (this._pressed.size === 2) {
       this._drag = null;
-      this._pinch = { distance: this._pinchDistance(), radius: this._cam.radius };
+      this._pinch = { distance: this._pinchDistance(), radius: this._camGoal.radius };
     }
   }
 
@@ -801,12 +886,11 @@ class Plan3DCard extends HTMLElement {
     if (this._pressed.size >= 2) {
       const distance = this._pinchDistance();
       if (this._pinch && this._pinch.distance > 0 && distance > 0) {
-        this._cam.radius = clamp(
+        this._camGoal.radius = clamp(
           this._pinch.radius * (this._pinch.distance / distance),
           this._radiusMin,
           this._radiusMax
         );
-        this._applyCamera();
       }
       return;
     }
@@ -819,9 +903,10 @@ class Plan3DCard extends HTMLElement {
     this._drag.y = ev.clientY;
     if (this._drag.moved < 3) return;
     this._stage.classList.add("dragging");
-    this._cam.azimuth -= dx * 0.006;
-    this._cam.polar = clamp(this._cam.polar - dy * 0.005, 0.2, 1.25);
-    this._applyCamera();
+    this._camGoal.azimuth -= dx * 0.006;
+    this._camGoal.polar = clamp(this._camGoal.polar - dy * 0.005, 0.25, 1.2);
+    this._velocity.azimuth = -dx * 0.006;
+    this._velocity.polar = -dy * 0.005;
   }
 
   _onUp(ev) {
@@ -829,14 +914,27 @@ class Plan3DCard extends HTMLElement {
     this._pressed.delete(ev.pointerId);
     if (this._pressed.size < 2) this._pinch = null;
 
-    if (this._pressed.size === 0) {
-      this._stage.classList.remove("dragging");
-      const drag = this._drag;
-      this._drag = null;
-      if (wasHere && drag && drag.id === ev.pointerId && drag.moved < 5 && ev.type === "pointerup") {
-        this._pick(ev);
-      }
+    if (this._pressed.size !== 0) return;
+
+    this._stage.classList.remove("dragging");
+    const drag = this._drag;
+    this._drag = null;
+    const tap = wasHere && drag && drag.id === ev.pointerId && drag.moved < 5 && ev.type === "pointerup";
+    if (!tap) {
+      this._velocity.azimuth = 0;
+      this._velocity.polar = 0;
+      return;
     }
+
+    const now = Date.now();
+    const last = this._lastTap;
+    if (last && now - last.time < 340 && Math.abs(ev.clientX - last.x) < 26 && Math.abs(ev.clientY - last.y) < 26) {
+      this._lastTap = null;
+      this._doubleTap(ev);
+      return;
+    }
+    this._lastTap = { time: now, x: ev.clientX, y: ev.clientY };
+    this._pick(ev);
   }
 
   _pinchDistance() {
@@ -851,26 +949,57 @@ class Plan3DCard extends HTMLElement {
   _onWheel(ev) {
     if (!this._camera) return;
     ev.preventDefault();
-    const factor = ev.deltaY > 0 ? 1.1 : 0.91;
-    this._cam.radius = clamp(this._cam.radius * factor, this._radiusMin, this._radiusMax);
-    this._applyCamera();
+    const factor = ev.deltaY > 0 ? 1.12 : 0.89;
+    this._camGoal.radius = clamp(this._camGoal.radius * factor, this._radiusMin, this._radiusMax);
   }
 
-  _pick(ev) {
-    if (!this._three || !this._camera || !this._roomMeshes.length) return;
+  _hitRoom(ev) {
+    if (!this._three || !this._camera || !this._roomMeshes.length) return null;
     const THREE = this._three;
     if (!this._raycaster) this._raycaster = new THREE.Raycaster();
     const rect = this._stage.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
+    if (!rect.width || !rect.height) return null;
     const point = new THREE.Vector2(
       ((ev.clientX - rect.left) / rect.width) * 2 - 1,
       -(((ev.clientY - rect.top) / rect.height) * 2 - 1)
     );
     this._raycaster.setFromCamera(point, this._camera);
     const hits = this._raycaster.intersectObjects(this._roomMeshes, false);
-    if (!hits.length) return;
-    const room = hits[0].object.userData.room;
-    if (room) this._toggleRoom(room);
+    if (!hits.length) return null;
+    return hits[0].object.userData.room || null;
+  }
+
+  _pick(ev) {
+    const room = this._hitRoom(ev);
+    if (room) {
+      this._toggleRoom(room);
+      return;
+    }
+    if (this._focusRoom) this._resetView();
+  }
+
+  _doubleTap(ev) {
+    if (this._cfg.focus_zoom === false) return;
+    const room = this._hitRoom(ev);
+    if (room) {
+      this._focusOn(room);
+      this._toast(room.name + " - Ansicht");
+    } else if (this._focusRoom) {
+      this._resetView();
+    }
+  }
+
+  _hover(ev) {
+    if (!this._hoverBox) return;
+    const room = this._hitRoom(ev);
+    this._stage.style.cursor = room ? "pointer" : "grab";
+    if (!room) {
+      this._hoverBox.visible = false;
+      return;
+    }
+    this._hoverBox.visible = true;
+    this._hoverBox.position.set(room.x + room.w / 2, 0.02, room.z + room.d / 2);
+    this._hoverBox.scale.set(room.w + 0.1, 1, room.d + 0.1);
   }
 
   _toggleRoom(room) {
@@ -940,9 +1069,35 @@ class Plan3DCard extends HTMLElement {
 
   _loop() {
     if (this._raf) return;
-    const tick = () => {
+    const tick = (now) => {
       this._raf = requestAnimationFrame(tick);
       if (!this._renderer || !this._scene || !this._camera) return;
+
+      const time = typeof now === "number" ? now : performance.now();
+      const dt = this._lastTick ? Math.min(3, (time - this._lastTick) / 16.667) : 1;
+      this._lastTick = time;
+
+      if (!this._drag && !this._pinch && (this._velocity.azimuth || this._velocity.polar)) {
+        this._camGoal.azimuth += this._velocity.azimuth * dt;
+        this._camGoal.polar = clamp(this._camGoal.polar + this._velocity.polar * dt, 0.25, 1.2);
+        const decay = Math.pow(0.9, dt);
+        this._velocity.azimuth *= decay;
+        this._velocity.polar *= decay;
+        if (Math.abs(this._velocity.azimuth) < 0.0003) this._velocity.azimuth = 0;
+        if (Math.abs(this._velocity.polar) < 0.0003) this._velocity.polar = 0;
+      }
+
+      const k = 1 - Math.pow(1 - this._damping, dt);
+      this._cam.azimuth += (this._camGoal.azimuth - this._cam.azimuth) * k;
+      this._cam.polar += (this._camGoal.polar - this._cam.polar) * k;
+      this._cam.radius += (this._camGoal.radius - this._cam.radius) * k;
+      if (this._target) {
+        this._target.x += (this._targetGoal.x - this._target.x) * k;
+        this._target.y += (this._targetGoal.y - this._target.y) * k;
+        this._target.z += (this._targetGoal.z - this._target.z) * k;
+      }
+      this._applyCamera();
+
       for (const room of this._rooms) {
         room._glow = room._glow + ((room._lit ? 1 : 0) - room._glow) * 0.14;
         if (room._mat) room._mat.emissiveIntensity = room._glow * 0.5;
@@ -977,6 +1132,10 @@ class Plan3DCard extends HTMLElement {
     this._pressed.clear();
     this._drag = null;
     this._pinch = null;
+    this._hoverBox = null;
+    this._focusRoom = null;
+    this._lastTap = null;
+    this._lastTick = 0;
   }
 }
 
