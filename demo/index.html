@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plan3d · Demo</title>
+<style>
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(120% 90% at 50% 0%, #fdf8f1 0%, #efe4d4 70%, #e6d8c4 100%);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #6a5c4c;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 40px 20px 70px; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 0 8px; letter-spacing: 0.01em; }
+  p.sub { font-size: 13.5px; line-height: 1.5; margin: 0 0 24px; color: #8a7a67; }
+  plan3d { display: block; }
+  .foot { margin-top: 22px; font-size: 12px; color: #9a8b78; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>plan3d · Demo</h1>
+  <p class="sub">Ziehen dreht die Ansicht, Mausrad oder zwei Finger zoomen, Tippen schaltet das Licht des Raums.</p>
+  <plan3d id="card"></plan3d>
+  <p class="foot">Beispielgrundriss mit erfundenen Maßen. Die Karte selbst liegt in <code>plan3d-card.js</code>.</p>
+</div>
+
+<script type="module">
+  import "../plan3d-card.js";
+
+  const card = document.getElementById("card");
+
+  card.setConfig({
+    title: "Zuhause",
+    wall_height: 1.35,
+    wall_thickness: 0.16,
+    auto_doors: true,
+    rooms: [
+      { name: "Wohnzimmer", x: 0, z: 0, w: 5.2, d: 4.2, floor: "wood", entity: "light.wohnzimmer" },
+      { name: "Kueche", x: 5.2, z: 0, w: 3.0, d: 2.6, floor: "tiles", entity: "light.kueche" },
+      { name: "Bad", x: 5.2, z: 2.6, w: 3.0, d: 1.6, floor: "tiles", entity: "light.bad" },
+      { name: "Flur", x: 5.2, z: 4.2, w: 3.0, d: 1.6, floor: "stone", entity: "light.flur" },
+      { name: "Buero", x: 0, z: 4.2, w: 3.0, d: 1.6, floor: "wood", entity: "light.buero" },
+    ],
+  });
+
+  const roomIds = ["wohnzimmer", "kueche", "bad", "flur", "buero"];
+  const states = {};
+  roomIds.forEach(function (id, index) {
+    states["light." + id] = {
+      entity_id: "light." + id,
+      state: index === 0 ? "on" : "off",
+      attributes: { friendly_name: id },
+    };
+  });
+
+  const fakeHass = {
+    states: states,
+    entities: {},
+    callService: function (domain, service, data) {
+      const ids = [].concat(data.entity_id || []);
+      ids.forEach(function (id) {
+        const entry = states[id];
+        if (!entry) return;
+        if (service === "turn_on") entry.state = "on";
+        else if (service === "turn_off") entry.state = "off";
+        else entry.state = entry.state === "on" ? "off" : "on";
+      });
+      card.hass = Object.assign({}, fakeHass, { states: Object.assign({}, states) });
+    },
+  };
+
+  card.hass = fakeHass;
+</script>
+</body>
+</html>

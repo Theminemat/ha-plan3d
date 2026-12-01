@@ -1,0 +1,53 @@
+type: sections
+max_columns: 2
+sections:
+  - type: grid
+    cards:
+      - type: heading
+        heading: Zuhause
+        icon: mdi:home-thermometer-outline
+      - type: custom:plan3d
+        title: Erdgeschoss
+        wall_height: 1.35
+        wall_thickness: 0.16
+        auto_doors: true
+        camera:
+          azimuth: 0.72
+          polar: 0.72
+          zoom: 1
+        rooms:
+          - name: Wohnzimmer
+            x: 0
+            z: 0
+            w: 5.2
+            d: 4.2
+            area: wohnzimmer
+            floor: wood
+          - name: Kueche
+            x: 5.2
+            z: 0
+            w: 3.0
+            d: 2.6
+            area: kueche
+            floor: tiles
+          - name: Bad
+            x: 5.2
+            z: 2.6
+            w: 3.0
+            d: 1.6
+            area: bad
+            floor: tiles
+          - name: Flur
+            x: 5.2
+            z: 4.2
+            w: 3.0
+            d: 1.6
+            area: flur
+            floor: stone
+          - name: Buero
+            x: 0
+            z: 4.2
+            w: 3.0
+            d: 1.6
+            area: buero
+            floor: wood
