@@ -2,14 +2,12 @@
 
 Eine gemütliche 3D-Hauskarte für Home Assistant. Räume sind einfache YAML-Daten – kein Builder, keine gekauften Modell-Packs, keine Neon-Optik. Warmes Holz, weiches Licht, niedrige Wände wie ein Puppenhaus, und ein Tipp auf einen Raum schaltet dessen Licht.
 
-![Vorschau](https://cdn.jsdelivr.net/gh/Theminemat/ha-plan3d@main/demo/preview.png)
-
-**Demo:** <https://cdn.jsdelivr.net/gh/Theminemat/ha-plan3d@main/demo/index.html>
+**Demo:** <https://raw.githack.com/Theminemat/ha-plan3d/main/demo/index.html> (die Seite fragt einmal „Open the page“ – danach läuft die Karte live im Browser).
 
 ## Was sie kann
 
 - Grundriss aus Rechtecken: für jeden Raum `x`, `z`, `w`, `d` in Metern – fertig.
-- Wände werden automatisch aus den Raumkanten gebaut, doppelte Wände werden zusammengelegt, gemeinsame Wände bekommen automatisch eine Türöffnung.
+- Wände entstehen automatisch aus den Raumkanten, doppelte Wände werden zusammengelegt, gemeinsame Wände bekommen automatisch eine Türöffnung.
 - Böden in Holz, Fliesen, Teppich oder Stein, pro Raum einfärbbar.
 - Raumnamen als kleine Schilder.
 - Tippen auf einen Raum schaltet das Licht (pro Raum oder ganzer HA-Bereich). Ist das Licht an, glüht der Raum warm.
@@ -22,7 +20,7 @@ Eine gemütliche 3D-Hauskarte für Home Assistant. Räume sind einfache YAML-Dat
 2. Einstellungen → Dashboards → oben rechts ⋮ → **Ressourcen** → Ressource hinzufügen:
    - URL: `/local/plan3d/plan3d-card.js?v=0.1.0`
    - Typ: **JavaScript-Modul**
-3. Dashboard bearbeiten → Karte hinzufügen → „Manuell“ und die YAML unten einsetzen.
+3. Dashboard bearbeiten → Karte hinzufügen → „Manuell“ und die YAML unten einsetzen. Der Kartentyp heißt `custom:plan3d-card` (das Element selbst ist `<plan3d-card>`).
 
 HACS: Das Repo lässt sich als „Custom Repository“ (Kategorie Dashboard) hinzufügen, ein HACS-Release gibt es noch nicht.
 
@@ -37,7 +35,7 @@ Alles in Metern, Blick von oben:
 ## Beispiel
 
 ```yaml
-type: custom:plan3d
+type: custom:plan3d-card
 title: Zuhause
 wall_height: 1.35
 auto_doors: true

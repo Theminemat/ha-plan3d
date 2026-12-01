@@ -383,13 +383,13 @@ class Plan3DCard extends HTMLElement {
 
   _addLights(THREE, scene, bounds) {
     const span = Math.max(bounds.w, bounds.d, 6);
-    const hemi = new THREE.HemisphereLight(0xfff4e0, 0xdcc9ae, 1.15);
-    scene.add(hemi);
+    scene.add(new THREE.HemisphereLight(0xfff6e6, 0xd9c9b3, 1.55));
 
-    const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
-    sun.position.set(span * 0.55, span * 1.15, span * 0.5);
+    const sun = new THREE.DirectionalLight(0xfff0d8, 1.5);
+    sun.position.set(span * 0.42, span * 1.25, span * 0.36);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
+    if ("radius" in sun.shadow) sun.shadow.radius = 4;
     const size = span * 0.85 + 3;
     sun.shadow.camera.left = -size;
     sun.shadow.camera.right = size;
@@ -404,7 +404,7 @@ class Plan3DCard extends HTMLElement {
 
     const shadowPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(span * 6, span * 6),
-      new THREE.ShadowMaterial({ color: 0x6b5540, opacity: 0.16 })
+      new THREE.ShadowMaterial({ color: 0x8a7358, opacity: 0.10 })
     );
     shadowPlane.rotation.x = -Math.PI / 2;
     shadowPlane.position.y = -0.14;
@@ -462,15 +462,15 @@ class Plan3DCard extends HTMLElement {
 
     if (kind === "wood") {
       for (let y = 0; y < size; y += 32) {
-        ctx.fillStyle = "rgba(255,255,255," + (y % 64 === 0 ? 0.05 : 0.02) + ")";
+        ctx.fillStyle = "rgba(255,255,255," + (y % 64 === 0 ? 0.06 : 0.03) + ")";
         ctx.fillRect(0, y, size, 30);
-        ctx.strokeStyle = "rgba(92, 70, 48, 0.20)";
+        ctx.strokeStyle = "rgba(92, 70, 48, 0.26)";
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.moveTo(0, y + 0.5);
         ctx.lineTo(size, y + 0.5);
         ctx.stroke();
-        ctx.strokeStyle = "rgba(92, 70, 48, 0.09)";
+        ctx.strokeStyle = "rgba(92, 70, 48, 0.12)";
         for (let i = 0; i < 3; i++) {
           const gy = y + 8 + i * 8;
           ctx.beginPath();
@@ -479,7 +479,7 @@ class Plan3DCard extends HTMLElement {
           ctx.stroke();
         }
         const joint = (y / 32) % 2 === 0 ? 128 : 72;
-        ctx.strokeStyle = "rgba(92, 70, 48, 0.16)";
+        ctx.strokeStyle = "rgba(92, 70, 48, 0.20)";
         ctx.beginPath();
         ctx.moveTo(joint, y);
         ctx.lineTo(joint, y + 32);
@@ -487,7 +487,7 @@ class Plan3DCard extends HTMLElement {
       }
     } else if (kind === "tiles") {
       const step = 64;
-      ctx.strokeStyle = "rgba(120, 106, 88, 0.22)";
+      ctx.strokeStyle = "rgba(120, 106, 88, 0.26)";
       ctx.lineWidth = 2;
       for (let i = 0; i <= size; i += step) {
         ctx.beginPath();
@@ -633,7 +633,7 @@ class Plan3DCard extends HTMLElement {
     for (const room of this._rooms) {
       const sprite = this._labelSprite(THREE, room.name);
       if (!sprite) continue;
-      sprite.position.set(room.x + room.w / 2, 0.62, room.z + room.d / 2);
+      sprite.position.set(room.x + room.w / 2, 1.55, room.z + room.d / 2);
       root.add(sprite);
     }
   }
@@ -664,7 +664,7 @@ class Plan3DCard extends HTMLElement {
     ctx.lineTo(x, y + radius);
     ctx.quadraticCurveTo(x, y, x + radius, y);
     ctx.closePath();
-    ctx.fillStyle = "rgba(255, 252, 246, 0.92)";
+    ctx.fillStyle = "rgba(255, 252, 246, 0.94)";
     ctx.fill();
     ctx.strokeStyle = "rgba(120, 100, 74, 0.18)";
     ctx.lineWidth = 2;
@@ -676,8 +676,14 @@ class Plan3DCard extends HTMLElement {
 
     const tex = new THREE.CanvasTexture(canvas);
     if ("colorSpace" in tex) tex.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const material = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    });
     const sprite = new THREE.Sprite(material);
+    sprite.renderOrder = 20;
     const unit = 0.011;
     sprite.scale.set(canvas.width * unit, canvas.height * unit, 1);
     return sprite;
@@ -704,18 +710,18 @@ class Plan3DCard extends HTMLElement {
         const gltf = await new Promise((resolve, reject) => {
           loader.load(item.model, resolve, undefined, reject);
         });
-        const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-        if (!scene) continue;
-        scene.scale.setScalar(toNum(item.scale, 1));
-        scene.position.set(toNum(item.x, 0), toNum(item.y, 0), toNum(item.z, 0));
-        scene.rotation.y = (toNum(item.rotate, 0) * Math.PI) / 180;
-        scene.traverse((node) => {
+        const model = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+        if (!model) continue;
+        model.scale.setScalar(toNum(item.scale, 1));
+        model.position.set(toNum(item.x, 0), toNum(item.y, 0), toNum(item.z, 0));
+        model.rotation.y = (toNum(item.rotate, 0) * Math.PI) / 180;
+        model.traverse((node) => {
           if (node.isMesh) {
             node.castShadow = true;
             node.receiveShadow = true;
           }
         });
-        root.add(scene);
+        root.add(model);
       } catch (err) {
         console.warn("[plan3d] Modell konnte nicht geladen werden: " + item.model, err);
       }
@@ -730,11 +736,11 @@ class Plan3DCard extends HTMLElement {
     this._cam.azimuth = toNum(config.azimuth, 0.72);
     this._cam.polar = clamp(toNum(config.polar, 0.72), 0.2, 1.25);
     const zoom = Math.max(0.2, toNum(config.zoom, 1));
-    this._cam.radius = (span * 1.45 + 2.5) / zoom;
+    this._cam.radius = (span * 1.3 + 1.6) / zoom;
     this._radiusMin = span * 0.4;
     this._radiusMax = span * 4.5;
     this._defaultCam = { azimuth: this._cam.azimuth, polar: this._cam.polar, radius: this._cam.radius };
-    this._target = new THREE.Vector3(0, 0.4, 0);
+    this._target = new THREE.Vector3(0, 0.25, 0);
     this._camera = new THREE.PerspectiveCamera(38, 1, 0.1, 800);
     this._applyCamera();
   }
@@ -874,14 +880,10 @@ class Plan3DCard extends HTMLElement {
 
     if (room.entities.length) {
       data.entity_id = room.entities.length === 1 ? room.entities[0] : room.entities.slice();
-      if (this._hass && this._hass.callService) {
-        this._hass.callService("homeassistant", service, data);
-      }
+      if (this._hass && this._hass.callService) this._hass.callService("homeassistant", service, data);
     } else if (room.area) {
       data.area_id = room.area;
-      if (this._hass && this._hass.callService) {
-        this._hass.callService("light", service, data);
-      }
+      if (this._hass && this._hass.callService) this._hass.callService("light", service, data);
     } else {
       this._toast(room.name + " - keine Entitaet verknuepft");
       return;
