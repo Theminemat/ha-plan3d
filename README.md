@@ -2,7 +2,7 @@
 
 Eine gemütliche 3D-Hauskarte für Home Assistant. Räume sind einfache YAML-Daten – kein Builder, keine gekauften Modell-Packs, keine Neon-Optik. Warmes Holz, weiches Licht, niedrige Wände wie ein Puppenhaus, und ein Tipp auf einen Raum schaltet dessen Licht.
 
-**Demo:** <https://raw.githack.com/Theminemat/ha-plan3d/main/demo/index.html> (die Seite fragt einmal „Open the page“ – danach läuft die Karte live im Browser).
+**Demo:** <https://theminemat.github.io/ha-plan3d/> – läuft direkt im Browser, ohne Download und ohne Anmeldung. Einfach antippen.
 
 ## Was sie kann
 
