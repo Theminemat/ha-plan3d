@@ -8,6 +8,7 @@
 const VERSION = "0.1.0";
 const THREE_VERSION = "0.161.0";
 const CDN = "https://cdn.jsdelivr.net/npm/three@" + THREE_VERSION;
+const TAG = "plan3d-card";
 
 let threePromise = null;
 function loadThree() {
@@ -284,7 +285,6 @@ class Plan3DCard extends HTMLElement {
     stage.addEventListener("pointermove", (ev) => this._onMove(ev));
     stage.addEventListener("pointerup", (ev) => this._onUp(ev));
     stage.addEventListener("pointercancel", (ev) => this._onUp(ev));
-    stage.addEventListener("pointerleave", (ev) => this._onUp(ev));
     stage.addEventListener("wheel", (ev) => this._onWheel(ev), { passive: false });
     stage.addEventListener("contextmenu", (ev) => ev.preventDefault());
     this._resetBtn.addEventListener("click", () => this._resetView());
@@ -442,9 +442,8 @@ class Plan3DCard extends HTMLElement {
   }
 
   _floorTexture(THREE, kind, width, depth) {
-    const cacheKey = kind;
-    if (!this._texCache[cacheKey]) this._texCache[cacheKey] = this._makeTexture(THREE, kind);
-    const tex = this._texCache[cacheKey].clone();
+    if (!this._texCache[kind]) this._texCache[kind] = this._makeTexture(THREE, kind);
+    const tex = this._texCache[kind].clone();
     tex.needsUpdate = true;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
@@ -504,19 +503,14 @@ class Plan3DCard extends HTMLElement {
       ctx.fillRect(6, 6, step - 12, step - 12);
     } else if (kind === "carpet") {
       for (let i = 0; i < 2600; i++) {
-        const x = Math.random() * size;
-        const y = Math.random() * size;
         ctx.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,0.10)" : "rgba(90,76,60,0.08)";
-        ctx.fillRect(x, y, 2, 2);
+        ctx.fillRect(Math.random() * size, Math.random() * size, 2, 2);
       }
     } else {
       for (let i = 0; i < 46; i++) {
-        const x = Math.random() * size;
-        const y = Math.random() * size;
-        const r = 14 + Math.random() * 34;
         ctx.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,0.07)" : "rgba(96,84,70,0.07)";
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.arc(Math.random() * size, Math.random() * size, 14 + Math.random() * 34, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -568,12 +562,11 @@ class Plan3DCard extends HTMLElement {
     const manualDoors = Array.isArray(this._cfg.doors) ? this._cfg.doors : [];
     for (const door of manualDoors) {
       const axis = door.axis === "z" ? "z" : "x";
-      const width = Math.max(0.4, toNum(door.width, doorWidth));
       openings.push({
         axis: axis,
         at: axis === "x" ? toNum(door.z, 0) : toNum(door.x, 0),
         center: axis === "x" ? toNum(door.x, 0) : toNum(door.z, 0),
-        width: width,
+        width: Math.max(0.4, toNum(door.width, doorWidth)),
       });
     }
 
@@ -647,8 +640,8 @@ class Plan3DCard extends HTMLElement {
 
   _labelSprite(THREE, text) {
     const canvas = document.createElement("canvas");
-    const measure = canvas.getContext("2d");
     const font = '600 34px -apple-system, "Segoe UI", Roboto, sans-serif';
+    const measure = canvas.getContext("2d");
     measure.font = font;
     const textWidth = Math.ceil(measure.measureText(text).width);
     const padX = 22;
@@ -736,7 +729,8 @@ class Plan3DCard extends HTMLElement {
     const config = this._cfg.camera || {};
     this._cam.azimuth = toNum(config.azimuth, 0.72);
     this._cam.polar = clamp(toNum(config.polar, 0.72), 0.2, 1.25);
-    this._cam.radius = toNum(config.zoom, 1) > 0 ? (span * 1.45 + 2.5) / toNum(config.zoom, 1) : span * 1.45 + 2.5;
+    const zoom = Math.max(0.2, toNum(config.zoom, 1));
+    this._cam.radius = (span * 1.45 + 2.5) / zoom;
     this._radiusMin = span * 0.4;
     this._radiusMax = span * 4.5;
     this._defaultCam = { azimuth: this._cam.azimuth, polar: this._cam.polar, radius: this._cam.radius };
@@ -780,6 +774,11 @@ class Plan3DCard extends HTMLElement {
 
   _onDown(ev) {
     if (!this._camera) return;
+    try {
+      this._stage.setPointerCapture(ev.pointerId);
+    } catch (err) {
+      /* egal */
+    }
     this._pressed.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (this._pressed.size === 1) {
       this._drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: 0 };
@@ -903,7 +902,7 @@ class Plan3DCard extends HTMLElement {
     const states = this._hass.states || {};
     let ids = room.entities;
     if (!ids.length && room.area) {
-      if (!room._areaEntities) room._areaEntities = this._areaLights(room.area);
+      if (!room._areaEntities || !room._areaEntities.length) room._areaEntities = this._areaLights(room.area);
       ids = room._areaEntities;
     }
     for (const id of ids) {
@@ -943,8 +942,7 @@ class Plan3DCard extends HTMLElement {
       this._raf = requestAnimationFrame(tick);
       if (!this._renderer || !this._scene || !this._camera) return;
       for (const room of this._rooms) {
-        const target = room._lit ? 1 : 0;
-        room._glow = room._glow + (target - room._glow) * 0.14;
+        room._glow = room._glow + ((room._lit ? 1 : 0) - room._glow) * 0.14;
         if (room._mat) room._mat.emissiveIntensity = room._glow * 0.5;
         if (room._lamp) room._lamp.intensity = room._glow * 9;
       }
@@ -980,11 +978,11 @@ class Plan3DCard extends HTMLElement {
   }
 }
 
-if (!customElements.get("plan3d")) customElements.define("plan3d", Plan3DCard);
+if (!customElements.get(TAG)) customElements.define(TAG, Plan3DCard);
 
 window.customCards = window.customCards || [];
 window.customCards.push({
-  type: "plan3d",
+  type: TAG,
   name: "plan3d",
   description: "Gemuetliche 3D-Hauskarte - Raeume per YAML, Tippen schaltet das Licht",
   preview: true,

@@ -6,7 +6,7 @@ sections:
       - type: heading
         heading: Zuhause
         icon: mdi:home-thermometer-outline
-      - type: custom:plan3d
+      - type: custom:plan3d-card
         title: Erdgeschoss
         wall_height: 1.35
         wall_thickness: 0.16
