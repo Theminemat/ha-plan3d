@@ -1,0 +1,1211 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plan3d · Builder</title>
+<style>
+  :root {
+    --bg: #f4ece1;
+    --panel: #fffaf3;
+    --line: rgba(122, 100, 74, 0.16);
+    --ink: #4f4335;
+    --muted: #8a7a66;
+    --accent: #b98247;
+    --accent-soft: rgba(185, 130, 71, 0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: grid;
+    grid-template-rows: 56px minmax(0, 1fr);
+    background: var(--bg);
+    color: var(--ink);
+    font: 13.5px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 650; letter-spacing: 0.01em; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .brand em { font-style: normal; font-weight: 500; color: var(--muted); }
+  .tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  button {
+    font: inherit;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 7px 11px;
+    cursor: pointer;
+  }
+  button:hover { background: #fffdf8; border-color: rgba(122, 100, 74, 0.28); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #a8743c; }
+  button.mini { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+  .link { color: var(--muted); text-decoration: none; font-size: 12.5px; padding: 6px 4px; }
+  .link:hover { color: var(--ink); }
+
+  main {
+    display: grid;
+    grid-template-columns: 272px minmax(0, 1fr) 372px;
+    gap: 12px;
+    padding: 12px;
+    min-height: 0;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    min-height: 0;
+  }
+  #sidebar { overflow: auto; padding: 12px; }
+  #sidebar section { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  #sidebar section:first-child { padding-top: 0; }
+  #sidebar section:last-child { border-bottom: 0; padding-bottom: 0; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; font-weight: 700; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .head h2 { margin: 0; }
+  .field { display: grid; gap: 3px; margin-bottom: 8px; }
+  .field span { font-size: 11.5px; color: var(--muted); }
+  input[type="text"], input[type="number"], select, textarea {
+    font: inherit;
+    width: 100%;
+    padding: 6px 8px;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 58px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .list { display: grid; gap: 4px; }
+  .room {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    text-align: left;
+    padding: 6px 8px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 9px;
+  }
+  .room:hover { background: #fff; }
+  .room.on { background: var(--accent-soft); border-color: rgba(185, 130, 71, 0.35); }
+  .room .sw { width: 11px; height: 11px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.08); flex: none; }
+  .room .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .room .sz { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+  .hidden { display: none !important; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row.wrap { flex-wrap: wrap; }
+  .check { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink); }
+  .check input { accent-color: var(--accent); }
+  .colorfield { display: flex; gap: 6px; align-items: center; }
+  .colorfield input[type="color"] { width: 34px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .swatches { display: flex; gap: 4px; }
+  .swatches button { width: 20px; height: 22px; padding: 0; border-radius: 6px; }
+
+  .editor { position: relative; overflow: hidden; }
+  #plan { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .overlay-hint {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    right: 12px;
+    font-size: 11.5px;
+    color: var(--muted);
+    background: rgba(255, 252, 246, 0.9);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 7px 12px;
+    pointer-events: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .zoom {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(255, 252, 246, 0.9);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 5px 9px;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .preview { display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow: auto; }
+  .preview .head { margin: 0; }
+  .preview plan3d-card { display: block; }
+  .preview .note { margin: 0; font-size: 11.5px; color: var(--muted); }
+  .switch { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .switch input { accent-color: var(--accent); }
+
+  dialog {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px;
+    width: min(680px, 92vw);
+    background: var(--panel);
+    color: var(--ink);
+  }
+  dialog::backdrop { background: rgba(70, 56, 40, 0.32); }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .dlg-head h2 { margin: 0; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  dialog textarea { min-height: 320px; width: 100%; }
+  .dlg-foot { display: flex; gap: 8px; margin-top: 10px; }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translate(-50%, 12px);
+    opacity: 0;
+    transition: opacity 160ms ease, transform 160ms ease;
+    background: var(--ink);
+    color: #fff8ee;
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 1120px) {
+    main { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 320px; }
+    .preview { grid-column: 1 / -1; }
+  }
+  @media (max-width: 780px) {
+    body { grid-template-rows: auto minmax(0, 1fr); }
+    header { flex-wrap: wrap; padding: 8px 12px; height: auto; }
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 300px 420px auto; }
+    #sidebar { max-height: 300px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span>plan3d <em>Builder</em></div>
+  <div class="tools">
+    <button id="btnUndo" title="Zurück (Strg+Z)">↶</button>
+    <button id="btnRedo" title="Vor (Strg+Shift+Z)">↷</button>
+    <span class="sep"></span>
+    <button id="btnFit" title="Alles einpassen">Einpassen</button>
+    <button id="btnExample">Beispiel</button>
+    <button id="btnClear">Leer</button>
+    <span class="sep"></span>
+    <button id="btnYaml" class="primary">YAML</button>
+    <a class="link" href="../demo/" target="_blank" rel="noopener">Demo ↗</a>
+  </div>
+</header>
+
+<main>
+  <aside class="panel" id="sidebar">
+    <section>
+      <label class="field"><span>Titel</span><input id="title" type="text" placeholder="Zuhause"></label>
+      <label class="field"><span>Raster</span>
+        <select id="snap">
+          <option value="0.05">5 cm</option>
+          <option value="0.1" selected>10 cm</option>
+          <option value="0.25">25 cm</option>
+        </select>
+      </label>
+    </section>
+
+    <section>
+      <div class="head"><h2>Räume</h2><button class="mini" id="btnAdd">+ Raum</button></div>
+      <div class="list" id="list"></div>
+    </section>
+
+    <section id="props" class="hidden">
+      <h2>Ausgewählter Raum</h2>
+      <label class="field"><span>Name</span><input id="pName" type="text"></label>
+      <div class="grid2">
+        <label class="field"><span>x (m)</span><input id="pX" type="number" step="0.1"></label>
+        <label class="field"><span>z (m)</span><input id="pZ" type="number" step="0.1"></label>
+        <label class="field"><span>Breite (m)</span><input id="pW" type="number" step="0.1" min="0.6"></label>
+        <label class="field"><span>Tiefe (m)</span><input id="pD" type="number" step="0.1" min="0.6"></label>
+      </div>
+      <label class="field"><span>Boden</span>
+        <select id="pFloor">
+          <option value="wood">Holz</option>
+          <option value="tiles">Fliesen</option>
+          <option value="carpet">Teppich</option>
+          <option value="stone">Stein</option>
+        </select>
+      </label>
+      <div class="field">
+        <span>Farbe</span>
+        <div class="colorfield">
+          <input id="pColor" type="color">
+          <div class="swatches" id="swatches"></div>
+        </div>
+      </div>
+      <label class="field"><span>HA-Bereich (optional)</span><input id="pArea" type="text" placeholder="z. B. wohnzimmer"></label>
+      <label class="field"><span>Entitäten (eine pro Zeile)</span><textarea id="pEntities" placeholder="light.wohnzimmer_decke"></textarea></label>
+      <button id="btnDelete" class="mini">Raum löschen</button>
+    </section>
+
+    <section>
+      <h2>Haus</h2>
+      <div class="grid2">
+        <label class="field"><span>Wandhöhe (m)</span><input id="gWall" type="number" step="0.05" min="0.4"></label>
+        <label class="field"><span>Wandstärke (m)</span><input id="gThick" type="number" step="0.02" min="0.05"></label>
+        <label class="field"><span>Türbreite (m)</span><input id="gDoor" type="number" step="0.05" min="0.4"></label>
+      </div>
+      <label class="check"><input id="gAuto" type="checkbox" checked> Türen automatisch</label>
+    </section>
+  </aside>
+
+  <section class="panel editor">
+    <canvas id="plan"></canvas>
+    <div class="zoom" id="zoomLabel">–</div>
+    <div class="overlay-hint">Freie Fläche ziehen: neuer Raum · Raum ziehen: verschieben · Ecken: Größe · Rad: zoomen · Rechts/Mitte ziehen: schieben</div>
+  </section>
+
+  <aside class="panel preview">
+    <div class="head"><h2>Vorschau</h2>
+      <label class="switch"><input type="checkbox" id="lights"> Licht an</label>
+    </div>
+    <plan3d-card id="card"></plan3d-card>
+    <p class="note">Das ist die echte Karte mit deinen Räumen. Doppeltippen zoomt auf einen Raum, Tippen schaltet das Licht.</p>
+  </aside>
+</main>
+
+<dialog id="yamlDialog">
+  <div class="dlg-head"><h2>YAML für Home Assistant</h2><button id="btnClose" class="mini">Schließen</button></div>
+  <p class="note">Dashboard → Karte hinzufügen → Manuell → diesen Block einfügen.</p>
+  <textarea id="yamlOut" spellcheck="false" readonly></textarea>
+  <div class="dlg-foot">
+    <button id="btnCopy" class="primary">Kopieren</button>
+    <button id="btnDownload">Als .yaml speichern</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+  import "../plan3d-card.js";
+
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const FLOORS = ["wood", "tiles", "carpet", "stone"];
+  const SWATCHES = ["#e6cda9", "#dcc6a8", "#e9d5bc", "#d8c4ac", "#e3d0b6", "#cfbba1", "#e8d2b4", "#d6c2a4"];
+  const STORE_KEY = "plan3d-builder-v1";
+
+  const EXAMPLE = [
+    { name: "Wohnzimmer", x: 0, z: 0, w: 5.2, d: 4.2, floor: "wood", color: "#e6cda9", area: "wohnzimmer", entities: [] },
+    { name: "Küche", x: 5.2, z: 0, w: 3, d: 2.6, floor: "tiles", color: "#e9d5bc", area: "kueche", entities: [] },
+    { name: "Bad", x: 5.2, z: 2.6, w: 3, d: 1.6, floor: "tiles", color: "#d8c4ac", area: "bad", entities: [] },
+    { name: "Flur", x: 5.2, z: 4.2, w: 3, d: 1.6, floor: "stone", color: "#cfbba1", area: "flur", entities: [] },
+    { name: "Büro", x: 0, z: 4.2, w: 3, d: 1.6, floor: "wood", color: "#e8d2b4", area: "buero", entities: [] },
+  ];
+
+  const state = {
+    title: "Zuhause",
+    wall_height: 1.35,
+    wall_thickness: 0.16,
+    door_width: 0.9,
+    auto_doors: true,
+    snap: 0.1,
+    rooms: [],
+    selected: -1,
+    view: { scale: 46, x: 70, y: 70 },
+    drag: null,
+    history: [],
+    future: [],
+  };
+
+  const canvas = $("plan");
+  const ctx = canvas.getContext("2d");
+  const card = $("card");
+  const lit = new Set();
+  let lastHandled = null;
+  let lastHandledAt = 0;
+  let three3dTimer = 0;
+  let saveTimer = 0;
+
+  /* ---------- Geometrie ---------- */
+
+  const snap = (v) => {
+    const step = state.snap || 0.1;
+    return Math.round(v / step) * step;
+  };
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const toScreen = (x, z) => ({ x: x * state.view.scale + state.view.x, y: z * state.view.scale + state.view.y });
+  const toWorld = (px, py) => ({ x: (px - state.view.x) / state.view.scale, z: (py - state.view.y) / state.view.scale });
+
+  function bounds() {
+    if (!state.rooms.length) return { x: 0, z: 0, w: 8, d: 6 };
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (const r of state.rooms) {
+      minX = Math.min(minX, r.x);
+      minZ = Math.min(minZ, r.z);
+      maxX = Math.max(maxX, r.x + r.w);
+      maxZ = Math.max(maxZ, r.z + r.d);
+    }
+    return { x: minX, z: minZ, w: maxX - minX, d: maxZ - minZ };
+  }
+
+  function fitView() {
+    const w = canvas.clientWidth || 600;
+    const h = canvas.clientHeight || 400;
+    const b = bounds();
+    const pad = 56;
+    const scale = Math.min((w - pad * 2) / Math.max(b.w, 1), (h - pad * 2) / Math.max(b.d, 1));
+    state.view.scale = clamp(Math.round(scale), 12, 130);
+    state.view.x = w / 2 - (b.x + b.w / 2) * state.view.scale;
+    state.view.y = h / 2 - (b.z + b.d / 2) * state.view.scale;
+    draw();
+  }
+
+  /* ---------- Zeichnen ---------- */
+
+  function draw() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#fbf7f0";
+    ctx.fillRect(0, 0, w, h);
+    drawGrid(w, h);
+    state.rooms.forEach((room, i) => drawRoom(room, i));
+    const drag = state.drag;
+    if (drag && drag.mode === "create" && drag.ghost) drawGhost(drag.ghost);
+    if (state.rooms[state.selected]) drawHandles(state.rooms[state.selected]);
+    $("zoomLabel").textContent = Math.round(state.view.scale) + " px/m";
+  }
+
+  function drawGrid(w, h) {
+    const s = state.view.scale;
+    const step = s >= 44 ? 0.5 : s >= 20 ? 1 : 2;
+    const left = -state.view.x / s;
+    const right = (w - state.view.x) / s;
+    const top = -state.view.y / s;
+    const bottom = (h - state.view.y) / s;
+    ctx.lineWidth = 1;
+    for (let gx = Math.floor(left / step) * step; gx <= right; gx += step) {
+      const px = Math.round(gx * s + state.view.x) + 0.5;
+      const major = Math.abs(gx - Math.round(gx)) < 1e-6;
+      ctx.strokeStyle = major ? "rgba(122,100,74,0.20)" : "rgba(122,100,74,0.08)";
+      ctx.beginPath();
+      ctx.moveTo(px, 0);
+      ctx.lineTo(px, h);
+      ctx.stroke();
+    }
+    for (let gz = Math.floor(top / step) * step; gz <= bottom; gz += step) {
+      const py = Math.round(gz * s + state.view.y) + 0.5;
+      const major = Math.abs(gz - Math.round(gz)) < 1e-6;
+      ctx.strokeStyle = major ? "rgba(122,100,74,0.20)" : "rgba(122,100,74,0.08)";
+      ctx.beginPath();
+      ctx.moveTo(0, py);
+      ctx.lineTo(w, py);
+      ctx.stroke();
+    }
+  }
+
+  function drawRoom(room, index) {
+    const p = toScreen(room.x, room.z);
+    const w = room.w * state.view.scale;
+    const h = room.d * state.view.scale;
+    const selected = index === state.selected;
+
+    ctx.save();
+    ctx.fillStyle = room.color || "#e6cda9";
+    ctx.globalAlpha = selected ? 0.96 : 0.8;
+    ctx.beginPath();
+    ctx.roundRect(p.x, p.y, w, h, 4);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = selected ? 2.4 : 1.4;
+    ctx.strokeStyle = selected ? "#b98247" : "rgba(110, 88, 62, 0.42)";
+    ctx.stroke();
+
+    if (w > 46 && h > 24) {
+      ctx.fillStyle = "rgba(70, 56, 40, 0.86)";
+      ctx.font = "600 " + clamp(Math.round(Math.min(w, h) / 7), 10, 14) + "px -apple-system, 'Segoe UI', Roboto, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const label = room.name || "Raum " + (index + 1);
+      ctx.fillText(label, p.x + w / 2, p.y + h / 2, Math.max(20, w - 12));
+    }
+    if (w > 74 && h > 46) {
+      ctx.fillStyle = "rgba(90, 74, 56, 0.55)";
+      ctx.font = "500 10.5px -apple-system, 'Segoe UI', Roboto, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(round2(room.w) + " × " + round2(room.d) + " m", p.x + w / 2, p.y + h / 2 + 15);
+    }
+    ctx.restore();
+  }
+
+  function drawHandles(room) {
+    const p = toScreen(room.x, room.z);
+    const w = room.w * state.view.scale;
+    const h = room.d * state.view.scale;
+    const pts = [[p.x, p.y], [p.x + w, p.y], [p.x, p.y + h], [p.x + w, p.y + h]];
+    ctx.save();
+    for (const pt of pts) {
+      ctx.beginPath();
+      ctx.roundRect(pt[0] - 5, pt[1] - 5, 10, 10, 2);
+      ctx.fillStyle = "#fffdf8";
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#b98247";
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawGhost(g) {
+    const p = toScreen(g.x, g.z);
+    const w = Math.max(1, g.w * state.view.scale);
+    const h = Math.max(1, g.d * state.view.scale);
+    ctx.save();
+    ctx.setLineDash([6, 5]);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "#b98247";
+    ctx.fillStyle = "rgba(185, 130, 71, 0.12)";
+    ctx.beginPath();
+    ctx.roundRect(p.x, p.y, w, h, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /* ---------- Treffer ---------- */
+
+  function handleAt(room, px, py) {
+    const p = toScreen(room.x, room.z);
+    const w = room.w * state.view.scale;
+    const h = room.d * state.view.scale;
+    const pts = { nw: [p.x, p.y], ne: [p.x + w, p.y], sw: [p.x, p.y + h], se: [p.x + w, p.y + h] };
+    for (const key in pts) {
+      if (Math.abs(px - pts[key][0]) <= 8 && Math.abs(py - pts[key][1]) <= 8) return key;
+    }
+    return null;
+  }
+
+  function roomAt(px, py) {
+    for (let i = state.rooms.length - 1; i >= 0; i--) {
+      const r = state.rooms[i];
+      const p = toScreen(r.x, r.z);
+      if (px >= p.x && px <= p.x + r.w * state.view.scale && py >= p.y && py <= p.y + r.d * state.view.scale) return i;
+    }
+    return -1;
+  }
+
+  /* ---------- Verlauf ---------- */
+
+  function snapCurrent() {
+    return {
+      title: state.title,
+      wall_height: state.wall_height,
+      wall_thickness: state.wall_thickness,
+      door_width: state.door_width,
+      auto_doors: state.auto_doors,
+      rooms: clone(state.rooms),
+    };
+  }
+
+  function pushHistory(key) {
+    const now = Date.now();
+    if (key && key === lastHandled && now - lastHandledAt < 900) {
+      lastHandledAt = now;
+      return;
+    }
+    lastHandled = key || null;
+    lastHandledAt = now;
+    state.history.push(snapCurrent());
+    if (state.history.length > 80) state.history.shift();
+    state.future.length = 0;
+    undoState();
+  }
+
+  function restore(snapshot) {
+    state.title = snapshot.title;
+    state.wall_height = snapshot.wall_height;
+    state.wall_thickness = snapshot.wall_thickness;
+    state.door_width = snapshot.door_width;
+    state.auto_doors = snapshot.auto_doors;
+    state.rooms = clone(snapshot.rooms);
+    if (state.selected >= state.rooms.length) state.selected = state.rooms.length - 1;
+    lastHandled = null;
+    refresh();
+  }
+
+  function undo() {
+    if (!state.history.length) return;
+    state.future.push(snapCurrent());
+    restore(state.history.pop());
+  }
+
+  function redo() {
+    if (!state.future.length) return;
+    state.history.push(snapCurrent());
+    restore(state.future.pop());
+  }
+
+  function undoState() {
+    $("btnUndo").disabled = !state.history.length;
+    $("btnRedo").disabled = !state.future.length;
+  }
+
+  /* ---------- UI ---------- */
+
+  function rebuildSwatches() {
+    const box = $("swatches");
+    box.innerHTML = "";
+    for (const color of SWATCHES) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.style.background = color;
+      b.title = color;
+      b.addEventListener("click", () => {
+        const room = state.rooms[state.selected];
+        if (!room) return;
+        pushHistory("color");
+        room.color = color;
+        $("pColor").value = color;
+        refresh();
+      });
+      box.appendChild(b);
+    }
+  }
+
+  function renderList() {
+    const box = $("list");
+    box.innerHTML = "";
+    if (!state.rooms.length) {
+      const p = document.createElement("p");
+      p.className = "empty";
+      p.textContent = "Noch keine Räume. Im Plan ziehen oder „+ Raum“.";
+      box.appendChild(p);
+      return;
+    }
+    state.rooms.forEach((room, index) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "room" + (index === state.selected ? " on" : "");
+      const sw = document.createElement("span");
+      sw.className = "sw";
+      sw.style.background = room.color;
+      const nm = document.createElement("span");
+      nm.className = "nm";
+      nm.textContent = room.name || "Raum " + (index + 1);
+      const sz = document.createElement("span");
+      sz.className = "sz";
+      sz.textContent = round2(room.w) + "×" + round2(room.d);
+      row.append(sw, nm, sz);
+      row.addEventListener("click", () => {
+        state.selected = index;
+        refresh();
+      });
+      box.appendChild(row);
+    });
+  }
+
+  function syncInputs() {
+    $("title").value = state.title;
+    $("gWall").value = state.wall_height;
+    $("gThick").value = state.wall_thickness;
+    $("gDoor").value = state.door_width;
+    $("gAuto").checked = state.auto_doors;
+    $("snap").value = String(state.snap);
+
+    const room = state.rooms[state.selected];
+    $("props").classList.toggle("hidden", !room);
+    if (!room) return;
+    $("pName").value = room.name || "";
+    $("pX").value = room.x;
+    $("pZ").value = room.z;
+    $("pW").value = room.w;
+    $("pD").value = room.d;
+    $("pFloor").value = room.floor;
+    $("pColor").value = room.color;
+    $("pArea").value = room.area || "";
+    $("pEntities").value = (room.entities || []).join("\n");
+  }
+
+  function refresh() {
+    renderList();
+    syncInputs();
+    undoState();
+    draw();
+    schedule3d();
+    scheduleSave();
+  }
+
+  /* ---------- 3D-Vorschau ---------- */
+
+  function cardConfig() {
+    return {
+      title: state.title,
+      wall_height: state.wall_height,
+      wall_thickness: state.wall_thickness,
+      door_width: state.door_width,
+      auto_doors: state.auto_doors,
+      show_hint: false,
+      aspect_ratio: "16 / 11",
+      rooms: state.rooms.map((room) => {
+        const out = { name: room.name, x: room.x, z: room.z, w: room.w, d: room.d, floor: room.floor, color: room.color };
+        if (room.area) out.area = room.area;
+        if (room.entities && room.entities.length) out.entities = room.entities.slice();
+        return out;
+      }),
+    };
+  }
+
+  function pseudoAreaId(area) {
+    return "light.__area_" + String(area).replace(/[^a-z0-9_]/gi, "_");
+  }
+
+  function fakeHass() {
+    const states = {};
+    const entities = {};
+    for (const room of state.rooms) {
+      if (room.entities && room.entities.length) {
+        for (const id of room.entities) {
+          if (lit.has(id)) states[id] = { entity_id: id, state: "on", attributes: {} };
+        }
+      } else if (room.area) {
+        const id = pseudoAreaId(room.area);
+        entities[id] = { entity_id: id, area_id: room.area };
+        if (lit.has(id)) states[id] = { entity_id: id, state: "on", attributes: {} };
+      }
+    }
+    return {
+      states: states,
+      entities: entities,
+      callService: function (domain, service, data) {
+        const ids = [].concat(data.entity_id || []);
+        if (data.area_id) ids.push(pseudoAreaId(data.area_id));
+        for (const id of ids) {
+          const on = service === "turn_on" ? true : service === "turn_off" ? false : !lit.has(id);
+          if (on) lit.add(id);
+          else lit.delete(id);
+        }
+        card.hass = fakeHass();
+      },
+    };
+  }
+
+  function schedule3d() {
+    clearTimeout(three3dTimer);
+    three3dTimer = setTimeout(() => {
+      if (!state.rooms.length) return;
+      try {
+        card.setConfig(cardConfig());
+        card.hass = fakeHass();
+      } catch (err) {
+        console.warn("[builder] Vorschau:", err);
+      }
+    }, 260);
+  }
+
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 500);
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(snapCurrent()));
+    } catch (err) {
+      /* voll oder gesperrt - egal */
+    }
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.rooms) || !data.rooms.length) return false;
+      state.title = data.title || "Zuhause";
+      state.wall_height = Number(data.wall_height) || 1.35;
+      state.wall_thickness = Number(data.wall_thickness) || 0.16;
+      state.door_width = Number(data.door_width) || 0.9;
+      state.auto_doors = data.auto_doors !== false;
+      state.rooms = data.rooms.map(normalizeRoom);
+      state.selected = -1;
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function normalizeRoom(raw, index) {
+    return {
+      name: raw.name || "Raum " + (index + 1),
+      x: Number(raw.x) || 0,
+      z: Number(raw.z) || 0,
+      w: Math.max(0.6, Number(raw.w) || 3),
+      d: Math.max(0.6, Number(raw.d) || 3),
+      floor: FLOORS.indexOf(raw.floor) >= 0 ? raw.floor : "wood",
+      color: raw.color || SWATCHES[index % SWATCHES.length],
+      area: raw.area || "",
+      entities: Array.isArray(raw.entities) ? raw.entities.slice() : raw.entity ? [raw.entity] : [],
+    };
+  }
+
+  /* ---------- Aktionen ---------- */
+
+  function addRoomAt(rect) {
+    pushHistory();
+    const index = state.rooms.length;
+    state.rooms.push(
+      normalizeRoom(
+        { name: "Raum " + (index + 1), x: rect.x, z: rect.z, w: rect.w, d: rect.d, color: SWATCHES[index % SWATCHES.length] },
+        index
+      )
+    );
+    state.selected = index;
+    refresh();
+  }
+
+  function removeSelected() {
+    if (state.selected < 0) return;
+    pushHistory();
+    state.rooms.splice(state.selected, 1);
+    if (state.selected >= state.rooms.length) state.selected = state.rooms.length - 1;
+    refresh();
+  }
+
+  function setExample() {
+    pushHistory();
+    state.rooms = clone(EXAMPLE).map(normalizeRoom);
+    state.title = "Zuhause";
+    state.selected = -1;
+    fitView();
+    refresh();
+  }
+
+  function clearAll() {
+    pushHistory();
+    state.rooms = [];
+    state.selected = -1;
+    refresh();
+  }
+
+  /* ---------- Eingabe im Plan ---------- */
+
+  canvas.addEventListener("pointerdown", (ev) => {
+    if (ev.button === 1 || ev.button === 2) {
+      canvas.setPointerCapture(ev.pointerId);
+      state.drag = { mode: "pan", px: ev.offsetX, py: ev.offsetY, vx: state.view.x, vy: state.view.y };
+      return;
+    }
+    if (ev.button !== 0) return;
+    canvas.setPointerCapture(ev.pointerId);
+    const px = ev.offsetX;
+    const py = ev.offsetY;
+    const selected = state.rooms[state.selected];
+    if (selected) {
+      const handle = handleAt(selected, px, py);
+      if (handle) {
+        pushHistory();
+        state.drag = {
+          mode: "resize",
+          idx: state.selected,
+          handle: handle,
+          rect: { x: selected.x, z: selected.z, w: selected.w, d: selected.d },
+        };
+        return;
+      }
+    }
+    const index = roomAt(px, py);
+    const world = toWorld(px, py);
+    if (index >= 0) {
+      state.selected = index;
+      pushHistory();
+      const room = state.rooms[index];
+      state.drag = { mode: "move", idx: index, ox: room.x - world.x, oz: room.z - world.z };
+      refresh();
+      return;
+    }
+    state.selected = -1;
+    syncInputs();
+    renderList();
+    draw();
+    state.drag = { mode: "create", ax: snap(world.x), az: snap(world.z), ghost: null };
+  });
+
+  canvas.addEventListener("pointermove", (ev) => {
+    const drag = state.drag;
+    if (!drag) return;
+    const px = ev.offsetX;
+    const py = ev.offsetY;
+    const world = toWorld(px, py);
+
+    if (drag.mode === "pan") {
+      state.view.x = drag.vx + (px - drag.px);
+      state.view.y = drag.vy + (py - drag.py);
+      draw();
+      return;
+    }
+
+    if (drag.mode === "move") {
+      const room = state.rooms[drag.idx];
+      if (!room) return;
+      room.x = round2(snap(world.x + drag.ox));
+      room.z = round2(snap(world.z + drag.oz));
+      renderList();
+      syncInputs();
+      draw();
+      schedule3d();
+      scheduleSave();
+      return;
+    }
+
+    if (drag.mode === "resize") {
+      const room = state.rooms[drag.idx];
+      const base = drag.rect;
+      if (!room) return;
+      const gx = snap(world.x);
+      const gz = snap(world.z);
+      let x = base.x;
+      let z = base.z;
+      let w = base.w;
+      let d = base.d;
+      if (drag.handle.indexOf("w") >= 0) {
+        x = Math.min(gx, base.x + base.w - 0.6);
+        w = base.x + base.w - x;
+      }
+      if (drag.handle.indexOf("e") >= 0) {
+        w = Math.max(0.6, gx - base.x);
+      }
+      if (drag.handle.indexOf("n") >= 0) {
+        z = Math.min(gz, base.z + base.d - 0.6);
+        d = base.z + base.d - z;
+      }
+      if (drag.handle.indexOf("s") >= 0) {
+        d = Math.max(0.6, gz - base.z);
+      }
+      room.x = round2(x);
+      room.z = round2(z);
+      room.w = round2(w);
+      room.d = round2(d);
+      renderList();
+      syncInputs();
+      draw();
+      schedule3d();
+      scheduleSave();
+      return;
+    }
+
+    if (drag.mode === "create") {
+      const bx = snap(world.x);
+      const bz = snap(world.z);
+      drag.ghost = {
+        x: Math.min(drag.ax, bx),
+        z: Math.min(drag.az, bz),
+        w: Math.abs(bx - drag.ax),
+        d: Math.abs(bz - drag.az),
+      };
+      draw();
+    }
+  });
+
+  function endDrag() {
+    const drag = state.drag;
+    state.drag = null;
+    if (!drag) return;
+    if (drag.mode === "create") {
+      const g = drag.ghost;
+      if (g && g.w >= 0.6 && g.d >= 0.6) addRoomAt(g);
+      else draw();
+    }
+    schedule3d();
+    scheduleSave();
+    undoState();
+  }
+
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+  canvas.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const world = toWorld(ev.offsetX, ev.offsetY);
+    const factor = ev.deltaY > 0 ? 0.9 : 1.1;
+    state.view.scale = clamp(state.view.scale * factor, 10, 150);
+    state.view.x = ev.offsetX - world.x * state.view.scale;
+    state.view.y = ev.offsetY - world.z * state.view.scale;
+    draw();
+  }, { passive: false });
+
+  /* ---------- Felder ---------- */
+
+  function bindField(id, set, key) {
+    const el = $(id);
+    el.addEventListener("input", () => {
+      pushHistory(key || id);
+      set(el.value);
+      renderList();
+      draw();
+      schedule3d();
+      scheduleSave();
+    });
+  }
+
+  bindField("title", (v) => { state.title = v; }, "title");
+
+  $("snap").addEventListener("change", () => {
+    state.snap = Number($("snap").value) || 0.1;
+  });
+
+  $("gWall").addEventListener("input", () => {
+    pushHistory("gWall");
+    state.wall_height = clamp(Number($("gWall").value) || 1.35, 0.4, 4);
+    schedule3d();
+    scheduleSave();
+  });
+  $("gThick").addEventListener("input", () => {
+    pushHistory("gThick");
+    state.wall_thickness = clamp(Number($("gThick").value) || 0.16, 0.05, 0.6);
+    schedule3d();
+    scheduleSave();
+  });
+  $("gDoor").addEventListener("input", () => {
+    pushHistory("gDoor");
+    state.door_width = clamp(Number($("gDoor").value) || 0.9, 0.4, 2.5);
+    schedule3d();
+    scheduleSave();
+  });
+  $("gAuto").addEventListener("change", () => {
+    pushHistory("gAuto");
+    state.auto_doors = $("gAuto").checked;
+    schedule3d();
+    scheduleSave();
+  });
+
+  function roomField(id, apply) {
+    const el = $(id);
+    el.addEventListener("input", () => {
+      const room = state.rooms[state.selected];
+      if (!room) return;
+      pushHistory(id);
+      apply(room, el.value);
+      renderList();
+      draw();
+      schedule3d();
+      scheduleSave();
+    });
+  }
+
+  roomField("pName", (r, v) => { r.name = v; });
+  roomField("pX", (r, v) => { r.x = round2(Number(v) || 0); });
+  roomField("pZ", (r, v) => { r.z = round2(Number(v) || 0); });
+  roomField("pW", (r, v) => { r.w = Math.max(0.6, round2(Number(v) || 3)); });
+  roomField("pD", (r, v) => { r.d = Math.max(0.6, round2(Number(v) || 3)); });
+  roomField("pFloor", (r, v) => { r.floor = FLOORS.indexOf(v) >= 0 ? v : "wood"; });
+  roomField("pColor", (r, v) => { r.color = v; });
+  roomField("pArea", (r, v) => { r.area = v.trim(); });
+  roomField("pEntities", (r, v) => {
+    r.entities = v
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  });
+
+  $("btnAdd").addEventListener("click", () => {
+    const b = bounds();
+    addRoomAt({ x: round2(b.x), z: round2(b.z + b.d + 0.2), w: 3, d: 3 });
+    fitView();
+  });
+  $("btnDelete").addEventListener("click", removeSelected);
+  $("btnUndo").addEventListener("click", undo);
+  $("btnRedo").addEventListener("click", redo);
+  $("btnFit").addEventListener("click", fitView);
+  $("btnExample").addEventListener("click", setExample);
+  $("btnClear").addEventListener("click", clearAll);
+
+  $("lights").addEventListener("change", () => {
+    if ($("lights").checked) {
+      for (const room of state.rooms) {
+        if (room.entities && room.entities.length) room.entities.forEach((id) => lit.add(id));
+        else if (room.area) lit.add(pseudoAreaId(room.area));
+      }
+    } else {
+      lit.clear();
+    }
+    card.hass = fakeHass();
+  });
+
+  /* ---------- YAML ---------- */
+
+  const q = (s) => JSON.stringify(String(s));
+  const num = (n) => String(Math.round(Number(n) * 100) / 100);
+
+  function toYaml() {
+    const lines = ["type: custom:plan3d-card"];
+    if (state.title) lines.push("title: " + q(state.title));
+    lines.push("wall_height: " + num(state.wall_height));
+    lines.push("wall_thickness: " + num(state.wall_thickness));
+    lines.push("door_width: " + num(state.door_width));
+    lines.push("auto_doors: " + (state.auto_doors ? "true" : "false"));
+    lines.push("rooms:");
+    for (const room of state.rooms) {
+      lines.push("  - name: " + q(room.name || "Raum"));
+      lines.push("    x: " + num(room.x));
+      lines.push("    z: " + num(room.z));
+      lines.push("    w: " + num(room.w));
+      lines.push("    d: " + num(room.d));
+      if (room.floor) lines.push("    floor: " + room.floor);
+      if (room.color) lines.push("    color: " + q(room.color));
+      if (room.area) lines.push("    area: " + room.area);
+      if (room.entities && room.entities.length) {
+        lines.push("    entities:");
+        room.entities.forEach((id) => lines.push("      - " + id));
+      }
+    }
+    return lines.join("\n") + "\n";
+  }
+
+  const dialog = $("yamlDialog");
+  $("btnYaml").addEventListener("click", () => {
+    $("yamlOut").value = toYaml();
+    dialog.showModal();
+  });
+  $("btnClose").addEventListener("click", () => dialog.close());
+  $("btnCopy").addEventListener("click", async () => {
+    const text = $("yamlOut").value;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("YAML kopiert");
+    } catch (err) {
+      $("yamlOut").select();
+      document.execCommand("copy");
+      toast("YAML kopiert");
+    }
+  });
+  $("btnDownload").addEventListener("click", () => {
+    const blob = new Blob([$("yamlOut").value], { type: "text/yaml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "plan3d-karte.yaml";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  let toastTimer = 0;
+  function toast(text) {
+    const el = $("toast");
+    el.textContent = text;
+    el.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("on"), 1600);
+  }
+
+  /* ---------- Tastatur ---------- */
+
+  document.addEventListener("keydown", (ev) => {
+    const tag = (ev.target && ev.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
+      ev.preventDefault();
+      if (ev.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "y") {
+      ev.preventDefault();
+      redo();
+      return;
+    }
+    const room = state.rooms[state.selected];
+    if (!room) return;
+
+    if (ev.key === "Delete" || ev.key === "Backspace") {
+      ev.preventDefault();
+      removeSelected();
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "d") {
+      ev.preventDefault();
+      pushHistory();
+      const copy = clone(room);
+      copy.x = round2(copy.x + 0.4);
+      copy.z = round2(copy.z + 0.4);
+      copy.name = copy.name + " Kopie";
+      state.rooms.push(copy);
+      state.selected = state.rooms.length - 1;
+      refresh();
+      return;
+    }
+    const delta = ev.shiftKey ? 0.5 : 0.1;
+    let moved = false;
+    if (ev.key === "ArrowLeft") { room.x = round2(room.x - delta); moved = true; }
+    if (ev.key === "ArrowRight") { room.x = round2(room.x + delta); moved = true; }
+    if (ev.key === "ArrowUp") { room.z = round2(room.z - delta); moved = true; }
+    if (ev.key === "ArrowDown") { room.z = round2(room.z + delta); moved = true; }
+    if (moved) {
+      ev.preventDefault();
+      pushHistory("nudge");
+      renderList();
+      syncInputs();
+      draw();
+      schedule3d();
+      scheduleSave();
+    }
+  });
+
+  /* ---------- Start ---------- */
+
+  if (typeof CanvasRenderingContext2D !== "undefined" && !CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      this.moveTo(x + radius, y);
+      this.arcTo(x + w, y, x + w, y + h, radius);
+      this.arcTo(x + w, y + h, x, y + h, radius);
+      this.arcTo(x, y + h, x, y, radius);
+      this.arcTo(x, y, x + w, y, radius);
+      this.closePath();
+      return this;
+    };
+  }
+
+  rebuildSwatches();
+
+  const restored = load();
+  if (!restored) {
+    state.rooms = clone(EXAMPLE).map(normalizeRoom);
+  }
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => draw()).observe(canvas);
+  }
+  window.addEventListener("resize", () => draw());
+
+  requestAnimationFrame(() => {
+    fitView();
+    refresh();
+    undoState();
+  });
+</script>
+</body>
+</html>
