@@ -1,8 +1,20 @@
 # plan3d
 
-Eine gemütliche 3D-Hauskarte für Home Assistant. Räume sind einfache YAML-Daten – kein Builder, keine gekauften Modell-Packs, keine Neon-Optik. Warmes Holz, weiches Licht, niedrige Wände wie ein Puppenhaus, und ein Tipp auf einen Raum schaltet dessen Licht.
+Eine gemütliche 3D-Hauskarte für Home Assistant. Räume zeichnest du im Builder oder schreibst sie als YAML – kein gekaufter Modell-Pack, keine Neon-Optik. Warmes Holz, weiches Licht, niedrige Wände wie ein Puppenhaus, und ein Tipp auf einen Raum schaltet dessen Licht.
 
-**Demo:** <https://theminemat.github.io/ha-plan3d/> – läuft direkt im Browser, ohne Download und ohne Anmeldung. Einfach antippen.
+- **Karte live:** <https://theminemat.github.io/ha-plan3d/>
+- **Builder:** <https://theminemat.github.io/ha-plan3d/builder/>
+
+## Builder
+
+Der Builder ist ein eigenes, kleines Programm im Browser – kein Konto, keine Cloud, nichts wird hochgeladen.
+
+1. <https://theminemat.github.io/ha-plan3d/builder/> öffnen.
+2. Im Plan mit der Maus eine Fläche aufziehen: das ist ein Raum. Ziehen am Raum verschiebt ihn, die vier Eckpunkte ändern die Größe, das Mausrad zoomt, rechte Maustaste schiebt die Ansicht.
+3. Im linken Feld Name, Boden, Farbe, HA-Bereich und Entitäten eintragen. Rechts baut sich die echte 3D-Karte live mit.
+4. Oben auf **YAML** → kopieren → in Home Assistant als Karte einfügen.
+
+Der Stand liegt lokal im Browser (localStorage), du kannst also jederzeit weiterbasteln. „Beispiel“ lädt einen fertigen Grundriss, „Leer“ fängt neu an, Strg+Z nimmt zurück.
 
 ## Was sie kann
 
@@ -11,16 +23,16 @@ Eine gemütliche 3D-Hauskarte für Home Assistant. Räume sind einfache YAML-Dat
 - Böden in Holz, Fliesen, Teppich oder Stein, pro Raum einfärbbar.
 - Raumnamen als kleine Schilder.
 - Tippen auf einen Raum schaltet das Licht (pro Raum oder ganzer HA-Bereich). Ist das Licht an, glüht der Raum warm.
-- Ziehen dreht die Ansicht, Mausrad / zwei Finger zoomen, Haus-Symbol oben rechts setzt die Ansicht zurück.
+- Doppeltippen zoomt weich auf den Raum, „‹ Ganzes Haus“ oder ein Tipp neben das Haus führt zurück. Ziehen dreht mit Schwung, Rad und zwei Finger zoomen gedämpft.
 - Eigene Möbel als `.glb`-Modell aus `/config/www/models/`.
 
 ## Installation
 
 1. `plan3d-card.js` herunterladen und nach `/config/www/plan3d/plan3d-card.js` legen (File-Editor oder Samba).
 2. Einstellungen → Dashboards → oben rechts ⋮ → **Ressourcen** → Ressource hinzufügen:
-   - URL: `/local/plan3d/plan3d-card.js?v=0.1.0`
+   - URL: `/local/plan3d/plan3d-card.js?v=0.2.0`
    - Typ: **JavaScript-Modul**
-3. Dashboard bearbeiten → Karte hinzufügen → „Manuell“ und die YAML unten einsetzen. Der Kartentyp heißt `custom:plan3d-card` (das Element selbst ist `<plan3d-card>`).
+3. Dashboard bearbeiten → Karte hinzufügen → „Manuell“ und die YAML aus dem Builder einsetzen. Der Kartentyp heißt `custom:plan3d-card` (das Element selbst ist `<plan3d-card>`).
 
 HACS: Das Repo lässt sich als „Custom Repository“ (Kategorie Dashboard) hinzufügen, ein HACS-Release gibt es noch nicht.
 
@@ -100,8 +112,10 @@ rooms:
 | `door_width` | `0.9` | Breite dieser Öffnungen |
 | `doors` | – | eigene Öffnungen, siehe unten |
 | `objects` | – | 3D-Modelle, siehe unten |
+| `focus_zoom` | `true` | Doppeltipp zoomt auf den Raum |
+| `damping` | `0.16` | wie weich die Kamera nachzieht (`1` = sofort) |
 | `camera.azimuth` | `0.72` | Drehung (Radiant) |
-| `camera.polar` | `0.72` | Neigung, `0.2` flach bis `1.25` von oben |
+| `camera.polar` | `0.75` | Neigung, `0.25` flach bis `1.2` von oben |
 | `camera.zoom` | `1` | `1` = eingepasst, `2` = doppelt so nah |
 | `show_labels` | `true` | Raumschilder |
 | `show_hint` | `true` | Hinweistext unten links |
@@ -111,6 +125,8 @@ rooms:
 ### Licht
 
 Ist `entities` gesetzt, werden genau diese Entitäten geschaltet (`homeassistant.turn_on/off`). Ist nur `area` gesetzt, werden alle Lichter im HA-Bereich geschaltet (`light.turn_on/off` mit `area_id`). Beides gleichzeitig geht: `entities` gewinnt.
+
+Im Builder ist „Licht an“ nur eine Vorschau – dort hängt keine echte Anlage dran.
 
 ### Eigene Türen
 
@@ -153,7 +169,7 @@ objects:
 - Nur rechteckige Räume. Schräge Wände oder Erker gehen nicht.
 - Ein Klick schaltet alle Lichter des Raums gemeinsam, keine einzelnen Lampen.
 - three.js kommt vom CDN. Ohne Internet bleibt die Karte leer; wer es offline braucht, legt `three.module.js` neben die Karte und ändert `CDN` oben in der Datei.
-- Kein Builder, keine Kamera-Animation, keine Fenster.
+- Der Builder zeichnet nur Rechtecke und speichert lokal im Browser, nicht in Home Assistant.
 
 ## Lizenz
 
